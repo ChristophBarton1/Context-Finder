@@ -96,10 +96,9 @@ export default defineBackground(() => {
     }
   });
 
-  // Branded farewell page on uninstall. Chrome only accepts an http(s) URL
-  // here (a local extension page is not allowed), so this points at the hosted
-  // copy of site/uninstall.html. Change this URL to wherever you host it.
-  browser.runtime
-    .setUninstallURL('https://christophbarton1.github.io/Context-Finder/uninstall.html')
-    .catch(() => {});
+  // An empty URL also clears the broken destination set by earlier builds.
+  const farewell = import.meta.env.WXT_ENABLE_FAREWELL === 'true'
+    ? 'https://christophbarton1.github.io/Context-Finder/uninstall.html'
+    : '';
+  browser.runtime.setUninstallURL(farewell).catch(() => {});
 });

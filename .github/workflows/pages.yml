@@ -1,27 +1,35 @@
-# Publishes site/ as the GitHub Pages root, so the URLs hardcoded in the
-# extension resolve exactly:
-#   https://christophbarton1.github.io/Context-Finder/uninstall.html
-#   https://christophbarton1.github.io/Context-Finder/privacy.html
-# One-time setup: repo Settings > Pages > Source = "GitHub Actions".
-name: Deploy site to GitHub Pages
+# Deployment is optional. Configure Settings > Pages > GitHub Actions first.
+name: Verify site and deploy when Pages is enabled
 
 on:
   push:
     branches: [main]
-    paths: ['site/**', '.github/workflows/pages.yml']
+    paths: ['site/**', 'test/site.test.mjs', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test test/site.test.mjs
   deploy:
+    needs: verify
+    if: github.event.repository.has_pages == true
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     runs-on: ubuntu-latest
     environment:
       name: github-pages

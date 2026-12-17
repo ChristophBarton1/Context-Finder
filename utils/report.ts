@@ -309,7 +309,7 @@ export function buildReport(opts: ReportOptions): { text: string; redactedCount:
   lines.push('');
   lines.push('---');
   lines.push(
-    '_Generated locally with Context Grabber (christophbarton1.github.io/Context-Finder). Review this report for sensitive details before sharing._'
+    '_Generated locally with Context Grabber. Review this report for sensitive details before sharing._'
   );
 
   return (({ text, count }) => ({ text, redactedCount: count }))(redact(lines.join('\n')));

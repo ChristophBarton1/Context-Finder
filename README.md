@@ -2,7 +2,7 @@
 
 A browser extension for turning a bug you can see into a report someone else can investigate.
 
-[Project site](https://christophbarton1.github.io/Context-Finder/) · [Local setup](#getting-started) · [Privacy](#privacy)
+[Local setup](#getting-started) · [Privacy](#privacy) · [Report a bug](https://github.com/ChristophBarton1/Context-Finder/issues)
 
 <img src="docs/context-grabber.svg" width="100%" alt="Illustrated example of a checkout failure. Picking the Pay button adds its selector to a report showing a failed POST to /checkout, a 502 response and a masked token." />
 
@@ -91,7 +91,8 @@ npm run zip           # package the Chrome build
 
 To load the build manually: run `npm run build`, open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select `.output/chrome-mv3`.
 
-No environment variables are required.
+No environment variables are required. The optional landing page lives in [site/](site/).
+Site checks run even when GitHub Pages is disabled. To publish from this repository, select GitHub Actions as the Pages source and run the site workflow. Set `WXT_ENABLE_FAREWELL=true` at build time only after verifying the hosted uninstall page.
 
 ## Project structure
 
