@@ -6,7 +6,7 @@ Everything the CWS developer dashboard asks for. Paste from here.
 
 - **Name:** Context Grabber – AI Bug Reports
 - **Short description** (from manifest, 124 chars — hard limit 132):
-  > One-click bug reports for AI coding, sent straight into Lovable, Bolt, Replit, v0, ChatGPT & Claude. 100% local, no servers.
+  > Capture browser errors, failed requests and selected elements. Review a local bug report and share it with your coding tools.
 - **Category:** Developer Tools
 - **Language:** English
 - **Privacy policy URL:** https://christophbarton1.github.io/Context-Finder/privacy.html
@@ -22,11 +22,10 @@ Everything the CWS developer dashboard asks for. Paste from here.
 > actually went wrong and puts a precise, AI-ready bug report exactly where
 > it needs to go.
 >
-> **One click, straight into your builder's chat.** On a Lovable, Bolt,
-> Replit, v0 or Base44 project page, "Send to …" writes the full report
-> directly into the builder's own chat box. Review it, hit send, get a fix
-> that works on the first try. Claude, ChatGPT and Grok open with the report
-> prefilled; every other tool gets a perfectly formatted copy.
+> **Review before sharing.** Select the diagnostics you want to include.
+> Insert a draft into the current Lovable, Bolt, Replit, v0 or Base44 editor.
+> For Claude, ChatGPT, Gemini and Grok, copy the report and open a clean chat URL.
+> Use Copy only to stay on the page.
 >
 > **It knows your app from the builder's editor.** Builder pages are noisy —
 > the editor's own analytics and background errors have nothing to do with

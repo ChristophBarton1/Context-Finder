@@ -1,8 +1,8 @@
-import type { CaptureData, ConsoleEntry, NetworkEntry, PickedElement } from './types';
-import { FREE_NETWORK_LIMIT } from './types';
-import { redact } from './redact';
-import { isTracker, isNoiseMessage } from './trackers';
-import { isBuilderHost, hostOf, builderLabel, isEditorOrigin } from './builders';
+import type { CaptureData, ConsoleEntry, NetworkEntry, PickedElement } from './types.ts';
+import { FREE_NETWORK_LIMIT } from './types.ts';
+import { redact } from './redact.ts';
+import { isTracker, isNoiseMessage } from './trackers.ts';
+import { isBuilderHost, hostOf, builderLabel, isEditorOrigin } from './builders.ts';
 
 export interface ReportOptions {
   data: CaptureData;
@@ -10,8 +10,36 @@ export interface ReportOptions {
   expectation: string;
   /** Pro unlocks response bodies in the report. */
   pro?: boolean;
+  include?: ReportSelection;
   /** Target-specific "## Task" text; default asks for root cause + fix. */
   task?: string;
+}
+
+export interface ReportSelection {
+  console: boolean;
+  network: boolean;
+  element: boolean;
+  responses: boolean;
+}
+
+export const DEFAULT_SELECTION: ReportSelection = {
+  console: true, network: true, element: true, responses: false,
+};
+
+// Filter before deriving tags, counts or any of the export formats.
+// Preserve the original capture so users can change their minds in Preview.
+export function selectContext(opts: ReportOptions): ReportOptions {
+  const { data, picked, include = DEFAULT_SELECTION } = opts;
+  return {
+    ...opts,
+    picked: include.element ? picked : null,
+    pro: Boolean(opts.pro && include.responses && include.network),
+    data: {
+      ...data,
+      errors: include.console ? data.errors : [],
+      network: include.network ? data.network : [],
+    },
+  };
 }
 
 const DEFAULT_TASK =
@@ -126,7 +154,7 @@ function pushNetworkSection(
 }
 
 export function buildReport(opts: ReportOptions): { text: string; redactedCount: number } {
-  const { data, picked, expectation, pro = false, task = DEFAULT_TASK } = opts;
+  const { data, picked, expectation, pro = false, task = DEFAULT_TASK } = selectContext(opts);
   const lines: string[] = [];
 
   const pageHostName = hostOf(data.page.url);
@@ -189,7 +217,7 @@ export function buildReport(opts: ReportOptions): { text: string; redactedCount:
   }
 
   // --- Your app (primary) ---
-  pushConsoleSection(
+  if (opts.include?.console !== false) pushConsoleSection(
     lines,
     appErrors,
     onBuilder ? 'Console errors in your app' : 'Console errors',
@@ -281,7 +309,7 @@ export function buildReport(opts: ReportOptions): { text: string; redactedCount:
   lines.push('');
   lines.push('---');
   lines.push(
-    '_Generated with Context Grabber (christophbarton1.github.io/Context-Finder) — 100% locally, no data left this computer_'
+    '_Generated locally with Context Grabber (christophbarton1.github.io/Context-Finder). Review this report for sensitive details before sharing._'
   );
 
   return (({ text, count }) => ({ text, redactedCount: count }))(redact(lines.join('\n')));

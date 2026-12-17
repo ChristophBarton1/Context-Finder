@@ -1,8 +1,8 @@
-import type { ReportOptions } from './report';
-import { buildReport, detectIssueTags, groupErrors } from './report';
-import { redact } from './redact';
-import { isTracker } from './trackers';
-import { isEditorOrigin } from './builders';
+import type { ReportOptions } from './report.ts';
+import { selectContext, buildReport, detectIssueTags, groupErrors } from './report.ts';
+import { redact } from './redact.ts';
+import { isTracker } from './trackers.ts';
+import { isEditorOrigin } from './builders.ts';
 
 /**
  * Export targets for the "Send to …" dropdown. Each target tunes the
@@ -17,11 +17,6 @@ export interface ExportTarget {
   pro: boolean;
   /** Opened after copying (chat site of this tool). */
   openUrl?: string;
-  /**
-   * Builds a URL that opens the tool with the report already in the chat
-   * input. Only for tools with official prefill support (?q=…).
-   */
-  prefill?: (text: string) => string;
   /** Detects an open tab of this AI tool to preselect the target. */
   hostPattern?: RegExp;
   /**
@@ -33,8 +28,16 @@ export interface ExportTarget {
   task?: string;
 }
 
-/** Above this URL length we open the plain site and rely on the clipboard. */
-export const MAX_PREFILL_URL = 6000;
+/** Never inject into a different site, a user-hosted preview or an insecure page. */
+export function canFillComposer(target: ExportTarget, pageUrl: string): boolean {
+  if (!target.inject || !target.hostPattern) return false;
+  try {
+    const { protocol, host } = new URL(pageUrl);
+    return protocol === 'https:' && target.hostPattern.test(host);
+  } catch {
+    return false;
+  }
+}
 
 const CODEBASE_TASK =
   'I am working in my local codebase. Use the browser debug context above to locate the likely ' +
@@ -51,7 +54,6 @@ export const EXPORT_TARGETS: ExportTarget[] = [
     label: 'Claude',
     pro: false,
     openUrl: 'https://claude.ai/new',
-    prefill: (t) => `https://claude.ai/new?q=${encodeURIComponent(t)}`,
     hostPattern: /(^|\.)claude\.ai$/,
   },
   {
@@ -59,7 +61,6 @@ export const EXPORT_TARGETS: ExportTarget[] = [
     label: 'ChatGPT',
     pro: false,
     openUrl: 'https://chatgpt.com/',
-    prefill: (t) => `https://chatgpt.com/?q=${encodeURIComponent(t)}`,
     hostPattern: /(^|\.)chatgpt\.com$/,
   },
   { id: 'claude-code', label: 'Claude Code', pro: false, task: CODEBASE_TASK },
@@ -78,7 +79,6 @@ export const EXPORT_TARGETS: ExportTarget[] = [
     label: 'Grok',
     pro: false,
     openUrl: 'https://grok.com/',
-    prefill: (t) => `https://grok.com/?q=${encodeURIComponent(t)}`,
     hostPattern: /(^|\.)grok\.com$/,
   },
   {
@@ -86,7 +86,7 @@ export const EXPORT_TARGETS: ExportTarget[] = [
     label: 'Lovable',
     pro: false,
     inject: true,
-    hostPattern: /(^|\.)lovable\.dev$/,
+    hostPattern: /^(?:www\.)?lovable\.dev$/,
     task: BUILDER_TASK,
   },
   {
@@ -94,7 +94,7 @@ export const EXPORT_TARGETS: ExportTarget[] = [
     label: 'Bolt',
     pro: false,
     inject: true,
-    hostPattern: /(^|\.)bolt\.new$/,
+    hostPattern: /^(?:www\.)?bolt\.new$/,
     task: BUILDER_TASK,
   },
   {
@@ -102,7 +102,7 @@ export const EXPORT_TARGETS: ExportTarget[] = [
     label: 'Replit',
     pro: false,
     inject: true,
-    hostPattern: /(^|\.)replit\.com$/,
+    hostPattern: /^(?:www\.)?replit\.com$/,
     task: BUILDER_TASK,
   },
   {
@@ -110,7 +110,7 @@ export const EXPORT_TARGETS: ExportTarget[] = [
     label: 'v0',
     pro: false,
     inject: true,
-    hostPattern: /(^|\.)v0\.app$/,
+    hostPattern: /^(?:www\.)?v0\.app$/,
     task: BUILDER_TASK,
   },
   {
@@ -118,7 +118,7 @@ export const EXPORT_TARGETS: ExportTarget[] = [
     label: 'Base44',
     pro: false,
     inject: true,
-    hostPattern: /(^|\.)base44\.com$/,
+    hostPattern: /^(?:www\.)?base44\.com$/,
     task: BUILDER_TASK,
   },
   {
@@ -170,21 +170,12 @@ function buildClientSummary(opts: ReportOptions): { text: string; redactedCount:
     lines.push("- The website's security policy is blocking some scripts from running");
   }
   if (errors.length === 0 && failures.length === 0) {
-    lines.push('- No technical errors at the moment – the issue may be intermittent');
+    lines.push('- No errors or failed requests in the selected diagnostics.');
   }
   lines.push('');
-  lines.push(
-    'In plain words: parts of the page are not loading or running correctly. ' +
-      'This is usually caused by a plugin or script conflict, or a server-side configuration issue — it is fixable.'
-  );
+  lines.push('Next step: reproduce the issue and check the affected page.');
   lines.push('');
-  lines.push(
-    'Next step: I will trace which component causes this and apply the smallest safe fix.'
-  );
-  lines.push('');
-  lines.push(
-    '(No personal or sensitive data is included in this summary. Generated locally with Context Grabber.)'
-  );
+  lines.push('Generated locally with Context Grabber.');
 
   return (({ text, count }) => ({ text, redactedCount: count }))(redact(lines.join('\n')));
 }
@@ -240,8 +231,8 @@ export function buildExport(
   targetId: string,
   opts: ReportOptions
 ): { text: string; redactedCount: number } {
-  if (targetId === 'client') return buildClientSummary(opts);
-  if (targetId === 'developer') return buildDeveloperHandoff(opts);
+  if (targetId === 'client') return buildClientSummary(selectContext(opts));
+  if (targetId === 'developer') return buildDeveloperHandoff(selectContext(opts));
   const target = EXPORT_TARGETS.find((t) => t.id === targetId);
   return buildReport({ ...opts, task: target?.task ?? opts.task });
 }

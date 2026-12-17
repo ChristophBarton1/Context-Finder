@@ -2,6 +2,7 @@ import type { CaptureStore, PickedElement } from '@/utils/types';
 import { isNoiseMessage } from '@/utils/trackers';
 import { hostOf, isBuilderHost } from '@/utils/builders';
 import { injectText } from '@/utils/composer-inject';
+import { readCapture, rememberFrame, type FrameSnapshot } from '@/utils/frame-capture';
 
 /**
  * Isolated-world companion to the MAIN-world page hook. The hook itself is
@@ -24,14 +25,14 @@ export default defineContentScript({
     // aggregates everything and is the only frame that answers the popup.
     const isTop = window.self === window.top;
     let store: CaptureStore = { errors: [], network: [] };
-    const frameStores = new Map<string, CaptureStore>();
+    const frameStores = new Map<number, FrameSnapshot>();
 
     const realCount = (s: CaptureStore) =>
       s.errors.filter((e) => !isNoiseMessage(e.message)).length;
     const onBuilder = isBuilderHost(hostOf(location.href));
     const totalErrors = () => {
       const frameErrors = [...frameStores.values()].reduce(
-        (n, s) => n + realCount(s),
+        (n, s) => n + realCount(s.payload),
         0
       );
       // On a builder, the top frame is the editor shell — its errors aren't
@@ -48,29 +49,28 @@ export default defineContentScript({
       browser.runtime.sendMessage({ type: 'cg:counts', errors: n }).catch(() => {});
     };
 
+    // Same-window bridge only. Child frames send via the extension background
+    // so the embedding website never receives their diagnostics or frame URL.
+    let nextSend = 0;
+    let queued = false;
+    function publish() {
+      queued = false;
+      nextSend = performance.now() + 150;
+      if (isTop) sendCounts();
+      else browser.runtime.sendMessage({ type: 'cg:frameCapture', payload: store }).catch(() => {});
+    }
+
     window.addEventListener('message', (e) => {
-      const d = e.data;
-      if (d?.source === 'context-grabber' && e.source === window) {
-        const payload = d.payload as CaptureStore;
-        if (!payload || !Array.isArray(payload.errors)) return;
-        store = payload;
-        if (isTop) {
-          sendCounts();
-        } else {
-          try {
-            window.top?.postMessage(
-              { source: 'context-grabber-frame', href: location.href, payload: store },
-              '*'
-            );
-          } catch {
-            /* sandboxed frames may refuse – nothing we can do */
-          }
-        }
-      } else if (isTop && d?.source === 'context-grabber-frame' && e.source !== window) {
-        const payload = d.payload as CaptureStore;
-        if (!payload || !Array.isArray(payload.errors) || typeof d.href !== 'string') return;
-        frameStores.set(d.href, payload);
-        sendCounts();
+      if (e.source !== window || e.data?.source !== 'context-grabber') return;
+      const payload = readCapture(e.data.payload);
+      if (!payload) return;
+      store = payload;
+      if (queued) return;
+      const delay = nextSend - performance.now();
+      if (delay <= 0) publish();
+      else {
+        queued = true;
+        setTimeout(publish, delay);
       }
     });
 
@@ -96,27 +96,41 @@ export default defineContentScript({
       return found;
     };
 
-    browser.runtime.onMessage.addListener((msg: { type?: string; text?: string }) => {
+    browser.runtime.onMessage.addListener((msg: {
+      type?: string;
+      text?: string;
+      pageUrl?: string;
+      snapshot?: FrameSnapshot;
+    }, sender) => {
       // Only the top frame answers the popup – child frames stay silent so
       // their (empty) responses never win the race.
-      if (!isTop) return undefined;
+      if (!isTop || sender.id !== browser.runtime.id || sender.tab) return undefined;
+      if (msg?.type === 'cg:frameSnapshot' && msg.snapshot) {
+        if (rememberFrame(frameStores, msg.snapshot, location.origin)) sendCounts();
+        return Promise.resolve(true);
+      }
       if (msg?.type === 'cg:injectComposer' && typeof msg.text === 'string') {
+        // The tab may have navigated since the popup captured this report.
+        if (window !== window.top || location.protocol !== 'https:' ||
+            msg.pageUrl !== location.href || !isBuilderHost(location.host)) {
+          return Promise.resolve({ result: 'not-found' });
+        }
         return Promise.resolve({ result: injectText(msg.text) });
       }
       if (msg?.type === 'cg:getData') {
-        const frames = [...frameStores.entries()];
+        const frames = [...frameStores.values()];
         const topHost = hostOf(location.href);
         return Promise.resolve({
           errors: [
             ...store.errors.map((err) => ({ ...err, origin: topHost })),
-            ...frames.flatMap(([href, s]) =>
-              s.errors.map((err) => ({ ...err, origin: hostOf(href) }))
+            ...frames.flatMap(({ host, payload }) =>
+              payload.errors.map((err) => ({ ...err, origin: host }))
             ),
           ],
           network: [
             ...store.network.map((n) => ({ ...n, origin: topHost })),
-            ...frames.flatMap(([href, s]) =>
-              s.network.map((n) => ({ ...n, origin: hostOf(href) }))
+            ...frames.flatMap(({ host, payload }) =>
+              payload.network.map((n) => ({ ...n, origin: host }))
             ),
           ],
           page: {

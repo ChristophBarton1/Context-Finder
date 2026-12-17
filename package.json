@@ -1,6 +1,6 @@
 {
   "name": "context-grabber",
-  "description": "One-click bug reports for AI coding – console errors, failed requests & element context, sent straight into Lovable, Bolt, Replit, v0, ChatGPT & Claude.",
+  "description": "Browser extension for reviewing console errors, failed requests and element context in a local bug report.",
   "private": true,
   "version": "0.5.0",
   "type": "module",
@@ -10,6 +10,7 @@
     "build": "wxt build",
     "zip": "wxt zip",
     "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "node --test test/*.test.mjs",
     "postinstall": "wxt prepare"
   },
   "devDependencies": {

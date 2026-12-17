@@ -2,17 +2,15 @@ import { defineConfig } from 'wxt';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
+  manifestVersion: 3,
   modules: ['@wxt-dev/module-svelte'],
   vite: () => ({
     plugins: [tailwindcss()],
   }),
   manifest: {
     name: 'Context Grabber – AI Bug Reports',
-    // Chrome hard-limits manifest descriptions to 132 chars (this one: 120).
-    // "local capture" not "local": the optional Pro license activation is the
-    // one network call — the capture itself never leaves the device.
     description:
-      'One-click bug reports for AI coding, sent straight into Lovable, Bolt, Replit, v0, ChatGPT & Claude. 100% local capture.',
+      'Capture browser errors, failed requests and selected elements. Review a local bug report and share it with your coding tools.',
     permissions: ['activeTab', 'storage', 'clipboardWrite'],
     host_permissions: ['<all_urls>'],
     action: {

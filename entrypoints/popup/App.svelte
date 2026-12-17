@@ -2,8 +2,9 @@
   import { onMount } from 'svelte';
   import type { CaptureData, PickedElement } from '@/utils/types';
   import { FREE_PICKS_PER_DAY } from '@/utils/types';
-  import { groupErrors, detectIssueTags } from '@/utils/report';
-  import { EXPORT_TARGETS, MAX_PREFILL_URL, buildExport } from '@/utils/export-targets';
+  import { groupErrors, detectIssueTags, DEFAULT_SELECTION } from '@/utils/report';
+  import { redact } from '@/utils/redact';
+  import { EXPORT_TARGETS, canFillComposer, buildExport } from '@/utils/export-targets';
   import {
     LICENSE_STORAGE_KEY,
     LS_CHECKOUT_URL,
@@ -25,8 +26,12 @@
   let data = $state<CaptureData | null>(null);
   let picked = $state<PickedElement | null>(null);
   let expectation = $state('');
-  let copyState: 'idle' | 'busy' | 'done' = $state('idle');
-  let injectResult: 'idle' | 'injected' | 'not-found' = $state('idle');
+  let copyState: 'idle' | 'busy' | 'copied' | 'filled' | 'error' = $state('idle');
+  let feedback = $state('');
+  let resetFeedback: ReturnType<typeof setTimeout>;
+  const include = $state({ ...DEFAULT_SELECTION });
+  let privateTab = false;
+  let historyError = $state('');
   let photoState: 'idle' | 'done' = $state('idle');
   let picksUsedToday = $state(0);
   let activeTab: Tab = $state('export');
@@ -103,22 +108,13 @@
     data ? detectIssueTags({ ...data, errors: appErrors, network: appNetwork }) : []
   );
   const stack = $derived(data?.page.stack ?? []);
-  const preview = $derived(data ? buildExport(targetId, { data, picked, expectation, pro }) : null);
+  const canFill = $derived(canFillComposer(target, data?.page.url ?? ''));
+  const preview = $derived(data ? buildExport(targetId, { data, picked, expectation, pro, include }) : null);
   const redactedCount = $derived(preview?.redactedCount ?? 0);
   const capturedAgo = $derived.by(() => {
     const s = Math.max(0, Math.round((now - capturedAt) / 1000));
     if (s < 60) return `${s}s`;
     return `${Math.round(s / 60)}m`;
-  });
-  const quality = $derived.by(() => {
-    const items: { label: string; ok: boolean; tab?: Tab }[] = [
-      { label: 'Errors', ok: true },
-      { label: 'Network', ok: true },
-      { label: 'Screenshot', ok: !!shotUrl, tab: 'screenshot' },
-      { label: 'User action', ok: expectation.trim().length > 0, tab: 'export' },
-      { label: 'Selected element', ok: !!picked, tab: 'element' },
-    ];
-    return { items, score: items.filter((i) => i.ok).length * 20 };
   });
   const todayKey = () => `picks_${new Date().toISOString().slice(0, 10)}`;
 
@@ -126,7 +122,7 @@
 
   async function fetchData() {
     if (tabId == null) return;
-    data = (await browser.tabs.sendMessage(tabId, { type: 'cg:getData' })) as CaptureData;
+    data = (await browser.tabs.sendMessage(tabId, { type: 'cg:getData' }, { frameId: 0 })) as CaptureData;
     capturedAt = Date.now();
     now = Date.now();
   }
@@ -158,6 +154,7 @@
       try {
         const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
         tabId = tab?.id;
+        privateTab = Boolean(tab?.incognito);
         pageUrl = tab?.url ?? '';
         if (tabId == null) throw new Error('no tab');
 
@@ -175,13 +172,26 @@
           `picked_${tabId}`,
           `shot_${tabId}`,
           `expectation_${tabId}`,
+          `include_${tabId}`,
         ]);
         picked = (stored[`picked_${tabId}`] as PickedElement) ?? null;
         shotUrl = (stored[`shot_${tabId}`] as string) ?? null;
         expectation = (stored[`expectation_${tabId}`] as string) ?? '';
+        const previous = stored[`include_${tabId}`] as Partial<typeof include> | undefined;
+        if (previous) {
+          include.console = previous.console !== false;
+          include.network = previous.network !== false;
+          include.element = previous.element !== false;
+        }
 
-        const hist = await browser.storage.local.get('cg:history');
-        history = (hist['cg:history'] as HistoryEntry[]) ?? [];
+        if (!privateTab) {
+          const hist = (await browser.storage.local.get('cg:history'))['cg:history'];
+          if (Array.isArray(hist)) {
+            history = hist.slice(0, 15).map((entry: HistoryEntry) => ({
+              ...entry, host: entry.host.split('/')[0], text: redact(entry.text).text,
+            }));
+          }
+        }
 
         const usage = await browser.storage.local.get(todayKey());
         picksUsedToday = (usage[todayKey()] as number) ?? 0;
@@ -262,15 +272,21 @@
       }
       view = 'ready';
     })();
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      clearTimeout(resetFeedback);
+    };
   });
 
-  // Persist the typed repro text per tab: "Point at the bug" and "Select
-  // area" close the popup, and losing the description on reopen hurts.
+  // Picking an element closes the popup. Keep exclusions for this page,
+  // but always require fresh consent to include raw response excerpts.
   $effect(() => {
-    const v = expectation;
-    if (tabId == null || view !== 'ready') return;
-    browser.storage.session.set({ [`expectation_${tabId}`]: v }).catch(() => {});
+    if (view !== 'ready' || tabId == null) return;
+    const { console, network, element } = include;
+    browser.storage.session.set({
+      [`expectation_${tabId}`]: expectation,
+      [`include_${tabId}`]: { console, network, element },
+    }).catch(() => {});
   });
 
   function selectTarget(id: string) {
@@ -305,58 +321,68 @@
     }
   }
 
-  function recordHistory() {
-    if (!data || !preview) return;
-    const entry: HistoryEntry = {
-      host: pageDisplay(data.page.url),
-      time: Date.now(),
-      problems: problemCount,
-      target: target.label,
-      text: preview.text,
-    };
+  function recordHistory(entry: HistoryEntry) {
+    if (privateTab) return;
     history = [entry, ...history.filter((h) => !(h.host === entry.host && h.target === entry.target))].slice(0, 15);
-    browser.storage.local.set({ 'cg:history': $state.snapshot(history) }).catch(() => {});
+    browser.storage.local.set({ 'cg:history': $state.snapshot(history) }).catch(() => {
+      historyError = 'Could not save this report to local history.';
+    });
   }
 
-  async function copyReport() {
-    if (!preview || copyState === 'busy') return;
-    copyState = 'busy';
-    injectResult = 'idle';
-
-    if (target.inject && tabId != null) {
-      try {
-        const res = (await browser.tabs.sendMessage(tabId, {
-          type: 'cg:injectComposer',
-          text: preview.text,
-        })) as { result: 'injected' | 'not-found' } | undefined;
-        injectResult = res?.result ?? 'not-found';
-      } catch {
-        injectResult = 'not-found';
-      }
-      if (injectResult === 'injected') {
-        copyState = 'done';
-        recordHistory();
-        setTimeout(() => (copyState = 'idle'), 2600);
-        return;
-      }
-      // composer not found – fall through to the clipboard fallback below
-    }
-
-    let ok = true;
+  async function clearHistory() {
     try {
-      await navigator.clipboard.writeText(preview.text);
+      await browser.storage.local.remove('cg:history');
+      history = [];
+      historyOpen = false;
+      historyError = '';
     } catch {
-      ok = false;
+      historyError = 'Could not clear local history. Try again.';
     }
-    copyState = ok ? 'done' : 'idle';
-    if (!ok) return;
-    recordHistory();
-    if (target.openUrl) {
-      const prefillUrl = target.prefill?.(preview.text);
-      const url = prefillUrl && prefillUrl.length <= MAX_PREFILL_URL ? prefillUrl : target.openUrl;
-      browser.tabs.create({ url }).catch(() => {});
+  }
+
+  async function copyReport(copyOnly = false) {
+    if (!preview || copyState === 'busy') return;
+    clearTimeout(resetFeedback);
+    copyState = 'busy';
+    feedback = '';
+    // Freeze both the destination and the exact preview before async work.
+    const destination = target;
+    const entry: HistoryEntry = {
+      host: pageHostName, time: Date.now(), target: destination.label, text: preview.text,
+      problems: (include.console ? errorCount : 0) + (include.network ? failures.length : 0),
+    };
+    const fill = !copyOnly && canFill;
+    try {
+      if (fill && tabId != null) {
+        const res = await browser.tabs.sendMessage(tabId, {
+          type: 'cg:injectComposer', text: entry.text, pageUrl: data?.page.url,
+        }, { frameId: 0 }).catch(() => undefined) as { result?: string } | undefined;
+        if (res?.result === 'injected') {
+          copyState = 'filled';
+          feedback = 'Draft inserted. Review it before sending.';
+          recordHistory(entry);
+          return;
+        }
+      }
+      await navigator.clipboard.writeText(entry.text);
+      copyState = 'copied';
+      feedback = fill ? 'Chat unavailable. Report copied for manual pasting.' : 'Report copied.';
+      recordHistory(entry);
+      if (!copyOnly && destination.openUrl) {
+        // Never put report text into browser history, referrers or server logs.
+        await browser.tabs.create({ url: destination.openUrl }).catch(() => {
+          feedback = 'Report copied. Open the chat manually to paste it.';
+        });
+      }
+    } catch {
+      copyState = 'error';
+      feedback = 'Clipboard unavailable. Select the text in Report and copy it manually.';
+    } finally {
+      resetFeedback = setTimeout(() => {
+        copyState = 'idle';
+        feedback = '';
+      }, copyState === 'error' ? 6000 : 2800);
     }
-    setTimeout(() => (copyState = 'idle'), 2600);
   }
 
   function downloadMd() {
@@ -395,11 +421,12 @@
 
   async function copyHistory(i: number) {
     try {
+      historyError = '';
       await navigator.clipboard.writeText(history[i].text);
       historyCopied = i;
       setTimeout(() => (historyCopied = -1), 2000);
     } catch {
-      /* clipboard denied */
+      historyError = 'Could not copy this report. Check clipboard permissions.';
     }
   }
 
@@ -444,12 +471,6 @@
     expectationEl?.focus();
   }
 
-  function jumpTo(tab?: Tab) {
-    if (!tab) return;
-    activeTab = tab;
-    if (tab === 'export') setTimeout(() => expectationEl?.focus(), 50);
-  }
-
   function pageDisplay(url: string): string {
     try {
       const u = new URL(url);
@@ -484,6 +505,41 @@
     { id: 'network', label: 'Network' },
   ];
 </script>
+
+{#snippet reportOptions()}
+  <fieldset class="rounded-xl border border-line bg-surface px-4 py-3">
+    <legend class="sr-only">Report contents</legend>
+    <div class="flex items-baseline justify-between">
+      <span class="text-[12px] font-semibold">Include in report</span>
+      <span class="text-[10.5px] text-ink-3 tabular-nums">
+        {preview?.text.length ?? 0} characters
+      </span>
+    </div>
+    <div class="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-[11.5px] text-ink-2">
+      <label class="flex cursor-pointer items-center gap-1.5">
+        <input type="checkbox" class="accent-accent" bind:checked={include.console} /> Console
+      </label>
+      <label class="flex cursor-pointer items-center gap-1.5">
+        <input type="checkbox" class="accent-accent" bind:checked={include.network} /> Requests
+      </label>
+      {#if picked && targetId !== 'client'}
+        <label class="flex cursor-pointer items-center gap-1.5">
+          <input type="checkbox" class="accent-accent" bind:checked={include.element} /> Element
+        </label>
+      {/if}
+      {#if pro && include.network && targetId !== 'client' && data?.network.some(n => n.body)}
+        <label class="flex cursor-pointer items-center gap-1.5">
+          <input type="checkbox" class="accent-accent" bind:checked={include.responses} /> Response excerpts
+        </label>
+      {/if}
+    </div>
+    {#if redactedCount > 0}
+      <p class="mt-2 text-[10.5px] text-ink-3">
+        {redactedCount} {redactedCount === 1 ? 'sensitive value masked' : 'sensitive values masked'} in the text
+      </p>
+    {/if}
+  </fieldset>
+{/snippet}
 
 {#snippet brandIcon(icon: BrandIcon | undefined, size: number)}
   {#if icon?.path}
@@ -555,7 +611,7 @@
       </span>
       <p class="text-[13.5px] font-medium">This page is off-limits</p>
       <p class="mt-1.5 max-w-[250px] text-[12.5px] leading-relaxed text-ink-2">
-        Chrome doesn't let extensions look at its own pages. Switch to the app
+        Your browser protects this page. Switch to the app
         you're building and click the icon again.
       </p>
     </div>
@@ -688,9 +744,12 @@
         </div>
         {#if historyOpen && history.length > 0}
           <div class="mt-3 overflow-hidden rounded-lg border border-line bg-surface-2">
-            <p class="px-3 pt-2 pb-1 text-[9.5px] font-semibold tracking-[0.08em] text-ink-3 uppercase">
-              Recent reports
-            </p>
+            <div class="flex items-center justify-between px-3 pt-2 pb-1">
+              <p class="text-[11px] font-semibold">Recent reports on this device</p>
+              <button onclick={clearHistory} class="text-[11px] font-medium text-accent hover:underline">
+                Clear history
+              </button>
+            </div>
             <div class="max-h-[150px] overflow-y-auto pb-1">
               {#each history as h, i}
                 <div class="flex items-center gap-2 px-3 py-1.5">
@@ -712,6 +771,9 @@
               {/each}
             </div>
           </div>
+        {/if}
+        {#if historyError}
+          <p role="alert" class="mt-2 text-[11px] text-danger">{historyError}</p>
         {/if}
         <!-- Stat tiles -->
         <div class="mt-3 grid grid-cols-4 gap-2">
@@ -753,7 +815,7 @@
         <div class="flex items-center">
           <div>
             <p class="text-[13px] font-semibold tracking-[-0.01em]">Export for AI</p>
-            <p class="text-[11px] text-ink-3">Send optimized context to any AI tool.</p>
+            <p class="text-[11px] text-ink-3">Choose a format, then review the report.</p>
           </div>
           <button
             class="ml-auto flex items-center gap-1.5 text-[11.5px] font-medium text-accent hover:underline"
@@ -782,15 +844,15 @@
             </svg>
           </button>
           <button
-            onclick={copyReport}
+            onclick={() => copyReport()}
             disabled={copyState === 'busy'}
             class="flex h-10 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-[12.5px] font-medium text-white transition-all duration-150 hover:brightness-110 active:scale-[0.99] disabled:opacity-60"
           >
-            {#if copyState === 'done'}
+            {#if copyState === 'copied' || copyState === 'filled'}
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
-              Done!
+              {copyState === 'filled' ? 'Draft added' : 'Copied'}
             {:else if copyState === 'busy'}
               <span class="h-3.5 w-3.5 animate-spin rounded-full border-[1.5px] border-white/40 border-t-white"></span>
             {:else}
@@ -798,7 +860,7 @@
                 <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2" />
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="currentColor" stroke-width="2" />
               </svg>
-              {target.inject || target.openUrl ? `Send to ${target.label}` : `Copy for ${target.label}`}
+              {canFill ? 'Insert draft' : target.openUrl ? 'Copy & open' : 'Copy report'}
             {/if}
           </button>
 
@@ -854,56 +916,19 @@
           {/if}
         </div>
 
-        <p class="-mt-1 text-center text-[10.5px] leading-relaxed text-ink-3">
-          {#if copyState === 'done'}
-            {#if target.inject && injectResult === 'injected'}
-              Added to {target.label}'s chat — review it and hit send
-            {:else if target.inject && injectResult === 'not-found'}
-              Couldn't find {target.label}'s chat box — copied instead, paste with Ctrl+V
-            {:else if target.prefill}
-              {target.label} opened — your report is already in the chat
-            {:else if target.openUrl}
-              {target.label} opened — paste with Ctrl+V
-            {:else}
-              Copied — paste it into {target.label}
-            {/if}
-          {:else if target.inject}
-            Fills {target.label}'s chat box directly — review it and hit send.
-          {:else if target.prefill}
-            Opens {target.label} with the report already in the chat.
+        <p role="status" class="-mt-1 text-center text-[11px] leading-relaxed text-ink-3">
+          {#if feedback}
+            {feedback}
+          {:else if canFill}
+            Inserts a draft in {target.label}. Review it before sending.
           {:else if target.openUrl}
-            Copies the report and opens {target.label} — just paste.
+            Opens {target.label} in a new tab. Paste when ready.
           {:else}
-            Formatted for {target.label} — paste it there when copied.
+            Copies a report formatted for {target.label}.
           {/if}
         </p>
 
-        <!-- Report quality -->
-        <div class="rounded-xl border border-line bg-surface px-4 py-3">
-          <div class="flex items-center">
-            <p class="text-[12px] font-semibold">Report Quality</p>
-            <p class="ml-auto text-[13px] font-semibold text-accent">{quality.score}%</p>
-          </div>
-          <div class="mt-2 h-1 overflow-hidden rounded-full bg-surface-2">
-            <div class="h-full rounded-full bg-accent transition-all duration-300" style="width:{quality.score}%"></div>
-          </div>
-          <div class="mt-2.5 flex flex-col gap-1">
-            {#each quality.items as item}
-              <div class="flex items-center text-[11px]">
-                <span class="text-ink-2">{item.label}</span>
-                {#if item.ok}
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" class="ml-auto text-ok" aria-hidden="true">
-                    <path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-                  </svg>
-                {:else}
-                  <button class="ml-auto flex items-center gap-1 text-[10.5px] font-medium text-accent hover:underline" onclick={() => jumpTo(item.tab)}>
-                    + Add
-                  </button>
-                {/if}
-              </div>
-            {/each}
-          </div>
-        </div>
+        {@render reportOptions()}
 
         <!-- Detected -->
         {#if stack.length > 0 || tags.length > 0}
@@ -956,19 +981,24 @@
           </div>
         </div>
       {:else if activeTab === 'report'}
-        <!-- Report preview -->
+        {@render reportOptions()}
         <div class="overflow-hidden rounded-xl border border-line bg-surface">
-          <div class="flex items-center border-b border-line px-4 py-2.5">
-            <p class="text-[11px] font-semibold">Report preview — exactly what gets copied</p>
-            {#if redactedCount > 0}
-              <span class="ml-auto text-[10px] text-ink-3">{redactedCount} {redactedCount === 1 ? 'secret' : 'secrets'} hidden</span>
-            {/if}
+          <div class="flex items-center justify-between border-b border-line px-4 py-2.5">
+            <p class="text-[12px] font-semibold">{target.label} preview</p>
+            <button onclick={() => copyReport(true)} disabled={copyState === 'busy'}
+              class="rounded-lg bg-accent px-3 py-1.5 text-[11px] font-semibold text-white hover:brightness-110 disabled:opacity-60">
+              {copyState === 'copied' ? 'Copied' : 'Copy only'}
+            </button>
           </div>
-          <pre class="max-h-[300px] overflow-y-auto px-4 py-3 font-mono text-[10.5px] leading-[1.6] whitespace-pre-wrap text-ink-2">{preview?.text ?? ''}</pre>
+          <pre class="max-h-[270px] overflow-y-auto px-4 py-3 font-mono text-[10.5px] leading-[1.6] break-all whitespace-pre-wrap text-ink-2">{preview?.text ?? ''}</pre>
+          <p role="status" class="border-t border-line px-4 py-2.5 text-[11px] text-ink-3">
+            {feedback || 'Review for private details before sharing.'}
+          </p>
         </div>
       {:else if activeTab === 'screenshot'}
         <!-- Screenshot -->
         <div class="flex flex-col gap-2.5 rounded-xl border border-line bg-surface px-4 py-3.5">
+          <p class="text-[11px] text-ink-3">Screenshots are separate. Check for private details before sharing.</p>
           {#if shotUrl}
             <img src={shotUrl} alt="Screenshot of the captured page" class="max-h-[220px] rounded-lg border border-line object-contain" />
           {:else}

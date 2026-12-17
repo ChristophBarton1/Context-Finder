@@ -23,8 +23,8 @@
       text: 'Click the extension icon in your toolbar. The badge already shows the number of errors it caught — automatically, in the background.',
     },
     {
-      title: 'Send it to your AI',
-      text: 'Hit "Send to Claude" or ChatGPT — or straight into your Lovable/Bolt chat. The full report lands in the input, ready to send. Tools like Cursor get a perfectly formatted copy to paste.',
+      title: 'Review your report',
+      text: 'Open Preview and choose what to include. Use Copy only to stay here, or Copy & open to paste the report into a new chat.',
     },
   ];
 

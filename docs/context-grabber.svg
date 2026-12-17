@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="540" viewBox="0 0 1100 540"
+     role="img" aria-labelledby="cgx-title cgx-description">
+  <title id="cgx-title">Context Grabber captures a checkout failure</title>
+  <desc id="cgx-description">A picker connects the selected Pay button on a sample checkout page to its bug report. The report shows a failed POST to /checkout with status 502, the selector button#checkout and a redacted token in the console output.</desc>
+  <defs>
+    <pattern id="cgx-grid" width="28" height="28" patternUnits="userSpaceOnUse" x="4" y="4">
+      <path d="M28 0H0V28" stroke="#27234d" stroke-opacity=".105" stroke-width="1.5" fill="none"/>
+    </pattern>
+    <linearGradient id="cgx-paper" x2="0" y2="1">
+      <stop stop-color="#faf9f6"/>
+      <stop offset="1" stop-color="#eeedf3"/>
+    </linearGradient>
+    <linearGradient id="cgx-report" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#202026"/>
+      <stop offset="1" stop-color="#131317"/>
+    </linearGradient>
+    <linearGradient id="cgx-link">
+      <stop stop-color="#4f5ee8"/>
+      <stop offset="1" stop-color="#8493ff"/>
+    </linearGradient>
+    <linearGradient id="cgx-highlight">
+      <stop stop-color="#5969fb" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#5969fb" stop-opacity=".03"/>
+    </linearGradient>
+    <linearGradient id="cgx-cloth" x1=".2" y1="0" x2=".85" y2="1">
+      <stop stop-color="#6975ce"/>
+      <stop offset="1" stop-color="#303b88"/>
+    </linearGradient>
+    <linearGradient id="cgx-button" x2="0" y2="1">
+      <stop stop-color="#323249"/>
+      <stop offset="1" stop-color="#1b1b2b"/>
+    </linearGradient>
+    <filter id="cgx-shadow" x="-.18" y="-.2" width="1.36" height="1.5">
+      <feGaussianBlur stdDeviation="11"/>
+    </filter>
+    <filter id="cgx-contact" x="-.3" y="-.25" width="1.65" height="1.6">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+  </defs>
+  <rect width="1100" height="540" rx="18" fill="url(#cgx-paper)"/>
+  <rect width="1100" height="540" rx="18" fill="url(#cgx-grid)"/>
+  <path d="M524 32h16m-8-8v16m-8 440h16m-8-8v16" stroke="#b2b1c2" stroke-width="2"/>
+
+  <!-- Page being inspected. -->
+  <g font-family="Space Grotesk, Segoe UI, Helvetica, Arial, sans-serif" fill="#17161e">
+    <rect x="41" y="57" width="451" height="449" rx="18" fill="#17152d" opacity=".14" filter="url(#cgx-shadow)"/>
+    <rect x="33" y="38" width="464" height="458" rx="18" fill="#fff" stroke="#d7d6de" stroke-width="2"/>
+    <path d="M34 102V56a17 17 0 0 1 17-17h428a17 17 0 0 1 17 17v46Z" fill="#f3f3f6"/>
+    <path d="M34 102H496" stroke="#dedee6" stroke-width="2"/>
+    <g fill="none" stroke="#656574" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M76 71H56m9-9-9 9 9 9"/>
+      <path d="M96 71h20m-9-9 9 9-9 9" opacity=".48"/>
+      <rect x="145" y="68" width="17" height="13" rx="3" stroke-width="2.3"/>
+      <path d="M148 68v-4a5.5 5.5 0 0 1 11 0v4" stroke-width="2.3"/>
+    </g>
+    <text x="176" y="78" fill="#51515f" font-size="21">shop.example/checkout</text>
+    <path d="M465 63v.2m0 7.7v.2m0 7.7v.2" stroke="#696977" stroke-width="4.3" stroke-linecap="round"/>
+    <text x="70" y="166" font-size="41" font-weight="700" letter-spacing="-1.7">Checkout</text>
+
+    <!-- A cloth-bound notebook, page block and elastic strap. -->
+    <rect x="70" y="191" width="111" height="108" rx="13" fill="#efeff6"/>
+    <g transform="translate(126 245) rotate(-13)">
+      <rect x="-28" y="-35" width="62" height="81" rx="5" fill="#171d51" opacity=".33" filter="url(#cgx-contact)"/>
+      <rect x="-32" y="-40" width="63" height="82" rx="4" fill="#2b347f"/>
+      <rect x="-29" y="-39" width="59" height="79" rx="3" fill="#faf2d9"/>
+      <path d="M-26 38H27Q29 38 29 36V-35" fill="none" stroke="#cec5b3"/>
+      <path d="M-17 37v11l3-3 3 3V37Z" fill="#de8656"/>
+      <rect x="-32" y="-43" width="61" height="79" rx="4" fill="url(#cgx-cloth)"/>
+      <path d="M-26-42V35" stroke="#202765" stroke-width="2.4" opacity=".48"/>
+      <path d="M-24-42V35" stroke="#b0bbff" stroke-width="1" opacity=".55"/>
+      <path d="M18-43V36l2 5" stroke="#24285c" stroke-width="4.4"/>
+      <path d="M16-43V36" stroke="#8c96e3" stroke-width="1"/>
+      <path d="M-16-24H7m-23 5H1" stroke="#e4d7a9" stroke-width="1.5"/>
+    </g>
+    <text x="202" y="231" font-size="27" font-weight="600" letter-spacing="-.5">Studio notebook</text>
+    <text x="202" y="268" font-size="22" fill="#656473">Indigo linen · A5</text>
+    <path d="M70 321H460" stroke="#e2e1e6" stroke-width="2"/>
+    <text x="70" y="362" font-size="26" font-weight="600">Total</text>
+    <text x="460" y="362" font-size="28" text-anchor="end" font-weight="700">€24.00</text>
+
+    <!-- The picker uses the same indigo as the extension. -->
+    <rect x="60" y="383" width="410" height="87" fill="#4f5ee8" fill-opacity=".09" stroke="#4f5ee8" stroke-width="3"/>
+    <rect x="69" y="392" width="392" height="69" rx="9" fill="url(#cgx-button)"/>
+    <text x="265" y="436" text-anchor="middle" fill="#fff" font-size="27" font-weight="600">Pay €24.00</text>
+    <path d="M54 377h12v12H54zm410 0h12v12h-12zM54 464h12v12H54zm410 0h12v12h-12z"
+          fill="white" stroke="#4f5ee8" stroke-width="3"/>
+    <g transform="translate(373 421) rotate(-9)">
+      <path d="M2 5l4 55 14-14 13 24 12-6-13-24 18-3Z" fill="#111126" opacity=".31" filter="url(#cgx-contact)"/>
+      <path d="M0 0l4 55 14-14 13 24 12-6-13-24 18-3Z" fill="#17171d" stroke="white" stroke-width="4" stroke-linejoin="round"/>
+    </g>
+  </g>
+
+  <!-- Sanitized report. -->
+  <g font-family="Space Grotesk, Segoe UI, Helvetica, Arial, sans-serif" fill="#f6f6fc">
+    <rect x="578" y="54" width="482" height="452" rx="18" fill="#111127" opacity=".25" filter="url(#cgx-shadow)"/>
+    <rect x="570" y="38" width="497" height="458" rx="18" fill="url(#cgx-report)" stroke="#34343e" stroke-width="2"/>
+    <rect x="600" y="61" width="51" height="51" rx="12" fill="#141418" stroke="#42424d" stroke-width="1.5"/>
+    <path d="M629 66l-16 24h10l-2 17 17-24h-11Z" fill="#7787ff"/>
+    <text x="667" y="96" font-size="29" font-weight="650" letter-spacing="-.85">Context Grabber</text>
+    <g stroke="#c1c2d0" stroke-width="2.5" stroke-linecap="round" fill="none">
+      <rect x="1013" y="80" width="21" height="24" rx="4"/>
+      <path d="M1006 96a4 4 0 0 1-3-4V75a4 4 0 0 1 4-4h13a4 4 0 0 1 4 3"/>
+    </g>
+    <path d="M571 132H1066" stroke="#393940" stroke-width="2"/>
+    <rect x="571" y="254" width="495" height="120" fill="url(#cgx-highlight)"/>
+    <path d="M572 254V374" stroke="#8995ff" stroke-width="4"/>
+    <g font-size="23" font-weight="500" fill="#bcbcc9">
+      <text x="606" y="177">Failed request</text>
+      <text x="606" y="297" fill="#c6ccff">Selected element</text>
+      <text x="606" y="418">Console output</text>
+    </g>
+    <g font-family="Cascadia Code, Consolas, SFMono-Regular, Liberation Mono, DejaVu Sans Mono, monospace" font-size="29">
+      <text x="606" y="220"><tspan fill="#efeff6" font-weight="bold">POST</tspan> /checkout</text>
+      <path d="M886 210h32m-10-10 10 10-10 10" fill="none" stroke="#858694" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="947" y="221" font-size="33" fill="#ff857b" font-weight="bold">502</text>
+      <text x="606" y="341">button<tspan fill="#a5afff">#checkout</tspan></text>
+      <text x="606" y="461">token=<tspan fill="#b6b7c8">[REDACTED]</tspan></text>
+    </g>
+  </g>
+  <path d="M470 426H513Q533 426 533 406V334Q533 314 553 314H572" fill="none" stroke="url(#cgx-link)" stroke-width="4.5"/>
+  <circle cx="470" cy="426" r="7" fill="#4f5ee8" stroke="#fff" stroke-width="3"/>
+  <circle cx="572" cy="314" r="7.5" fill="#8995ff" stroke="#fff" stroke-width="3"/>
+</svg>
